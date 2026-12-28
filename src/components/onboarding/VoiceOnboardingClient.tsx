@@ -112,10 +112,12 @@ export function VoiceOnboardingClient() {
   const [manualInput, setManualInput] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showPublishModal, setShowPublishModal] = useState(false);
+  const [preferredLang, setPreferredLang] = useState("auto");
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Persist draft in sessionStorage for Phase 3 handoff
   useEffect(() => {
@@ -134,13 +136,54 @@ export function VoiceOnboardingClient() {
   }, []);
 
   const speakText = useCallback(
-    (text: string, lang: string) => {
-      if (!voiceReplyEnabled || typeof window === "undefined") return;
+    async (text: string, lang: string) => {
+      if (!voiceReplyEnabled || typeof window === "undefined" || !text.trim()) {
+        return;
+      }
+
+      // Stop any currently playing voice audio
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = "";
+        audioRef.current = null;
+      }
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      // Primary: native neural Indian-language TTS via /api/tts (supports Telugu, Tamil, Kannada, Hindi, etc. on all OSes)
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, lang: lang || "en-IN" }),
+        });
+
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audioRef.current = audio;
+          audio.onended = () => URL.revokeObjectURL(url);
+          audio.onerror = () => URL.revokeObjectURL(url);
+          await audio.play();
+          return;
+        }
+      } catch {
+        // Fall back to exact-matched browser speechSynthesis below
+      }
+
+      // Fallback: browser speechSynthesis ONLY if a matching language voice exists
       if (!("speechSynthesis" in window)) return;
       try {
-        window.speechSynthesis.cancel();
+        const targetPrefix = (lang || "en-IN").toLowerCase().split("-")[0];
+        const voices = window.speechSynthesis.getVoices();
+        const matchingVoice = voices.find((v) =>
+          v.lang.toLowerCase().startsWith(targetPrefix)
+        );
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = lang || "en-IN";
+        if (matchingVoice) utterance.voice = matchingVoice;
         utterance.rate = 1.0;
         window.speechSynthesis.speak(utterance);
       } catch {
@@ -216,7 +259,7 @@ export function VoiceOnboardingClient() {
         };
       });
 
-      speakText(result.assistantReply, result.detectedLanguage);
+      void speakText(result.assistantReply, result.detectedLanguage);
     },
     [speakText]
   );
@@ -236,6 +279,12 @@ export function VoiceOnboardingClient() {
           body: JSON.stringify({
             ...payload,
             currentDraft: draft,
+            preferredLanguage:
+              preferredLang !== "auto"
+                ? preferredLang
+                : draft.languageLabel !== "Auto-detect"
+                ? draft.language
+                : "auto",
           }),
         });
         const data = (await res.json()) as ExtractApiResponse;
@@ -446,10 +495,28 @@ export function VoiceOnboardingClient() {
               My Shops
             </Link>
 
-            {/* Detected Language Pill */}
-            <span className="inline-flex items-center rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-              {draft.languageLabel}
-            </span>
+            {/* Voice Language Selector */}
+            <select
+              aria-label="Voice language"
+              value={preferredLang}
+              onChange={(e) => setPreferredLang(e.target.value)}
+              className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 focus:outline-none cursor-pointer"
+            >
+              <option value="auto">
+                {draft.languageLabel === "Auto-detect"
+                  ? "Auto-detect"
+                  : `Auto (${draft.languageLabel})`}
+              </option>
+              <option value="te-IN">తెలుగు (Telugu)</option>
+              <option value="hi-IN">हिन्दी (Hindi)</option>
+              <option value="ta-IN">தமிழ் (Tamil)</option>
+              <option value="kn-IN">ಕನ್ನಡ (Kannada)</option>
+              <option value="mr-IN">मराठी (Marathi)</option>
+              <option value="bn-IN">বাংলা (Bengali)</option>
+              <option value="gu-IN">ગુજરાતી (Gujarati)</option>
+              <option value="ml-IN">മലയാളം (Malayalam)</option>
+              <option value="en-IN">English (India)</option>
+            </select>
 
             {/* Voice Reply Toggle */}
             <button

@@ -31,6 +31,7 @@ interface ExtractRequestBody {
   mimeType?: string;
   transcript?: string;
   currentDraft?: Partial<DraftStorefront>;
+  preferredLanguage?: string;
 }
 
 interface GeminiExtractResult {
@@ -56,8 +57,11 @@ interface GeminiExtractResult {
 const SYSTEM_INSTRUCTION = `You are SpeakMe, a warm, voice-first AI website builder for Indian MSME micro-businesses (kirana stores, salons, tailors, tiffin/food services, repair shops, bakeries, clinics).
 
 Your job:
-1. Listen to the shopkeeper's voice audio (or read their transcript) in ANY Indian language (Hindi, Telugu, Tamil, Kannada, Marathi, Bengali, Gujarati, Malayalam, Punjabi, Odia, Urdu, Hinglish, Tanglish, or Indian English).
-2. Auto-detect the BCP-47 language code (e.g., "hi-IN", "te-IN", "ta-IN", "kn-IN", "mr-IN", "bn-IN", "en-IN") and a short human-readable label (e.g., "Hindi (हिन्दी)", "Telugu (తెలుగు)", "Tamil (தமிழ்)", "English (India)").
+1. Listen carefully to the shopkeeper's voice audio (or read their transcript) in ANY Indian language: Telugu (te-IN), Hindi (hi-IN), Tamil (ta-IN), Kannada (kn-IN), Marathi (mr-IN), Bengali (bn-IN), Gujarati (gu-IN), Malayalam (ml-IN), Punjabi (pa-IN), Odia (or-IN), Urdu (ur-IN), or Indian English (en-IN).
+2. CRITICAL LANGUAGE DETECTION RULE:
+   - Do NOT confuse Telugu, Tamil, Kannada, or Malayalam with Hindi! Indian shopkeepers often mix English shop words (like "kirana", "salon", "shop", "delivery", "morning", "night") into Telugu/Tamil/Kannada sentences. Always detect the primary spoken language accurately (for example, "na peru", "undi", "chestamu", "kavali", "nundi", "varaku", "lo" is Telugu te-IN, NEVER Hindi!).
+   - If a preferredLanguage hint is provided (and not "auto"), respect it strongly unless the user is clearly speaking a completely different language.
+   - Return the exact BCP-47 code in "detectedLanguage" (e.g., "te-IN", "hi-IN", "ta-IN", "kn-IN", "mr-IN", "bn-IN", "en-IN") and a clean label in "languageLabel" (e.g., "Telugu (తెలుగు)", "Hindi (हिन्दी)", "Tamil (தமிழ்)", "Kannada (ಕನ್ನಡ)", "English (India)").
 3. Transcribe what the user said cleanly in "transcript".
 4. Extract and update any storefront fields mentioned, merging sensibly with the provided currentDraft.
 5. AI Service Expansion: If the user mentions a business category (like "kirana", "ladies salon", "tiffin", "tailor", "AC repair") and services are currently empty, automatically generate 4 to 6 realistic, helpful Indian MSME services with short descriptions and realistic startingPriceINR (or null if variable).
@@ -66,12 +70,14 @@ Your job:
    - "salon-luxe" for salon, parlour, spa, beauty, barber, boutique, wellness
    - "food-warm" for tiffin, bakery, restaurant, sweets, snacks, cafe, tea stall, catering
    - "service-pro" for tailor, repair, electrician, plumber, laundry, tuition, mobile repair, general services
-7. Write a concise, friendly 1–2 sentence "assistantReply" in the SAME language the user spoke:
-   - Confirm what you captured (e.g., shop name & auto-added services).
+7. STRICT REPLY LANGUAGE RULE for "assistantReply":
+   - Write a short, warm 1 to 2 sentence "assistantReply" EXCLUSIVELY in the EXACT detectedLanguage using its NATIVE SCRIPT (for example: Telugu script for te-IN, Devanagari for hi-IN/mr-IN, Tamil script for ta-IN, Kannada script for kn-IN, Bengali script for bn-IN, English for en-IN).
+   - NEVER reply in Hindi or English when the user spoke Telugu, Tamil, Kannada, or another Indian language!
+   - Confirm what you captured (shop name and auto-added services).
    - Do NOT ask the user to speak their mobile or phone number, because they will type it in the number box on screen.
-   - If critical info is still missing (shop name or business category), politely ask for it.
-   - As soon as you have business name, category, and services, set "readyToPublish": true and invite them to enter their mobile number, pick a template, and publish!
-8. Generate a bilingual "tagline" and "seo.metaDescription" (local language + English) when business name & category are known.
+   - If critical info is still missing (shop name or business category), politely ask for it in the user's language.
+   - As soon as you have business name, category, and services, set "readyToPublish": true and invite them (in their language) to enter their mobile number, pick a design, and publish!
+8. Generate a clear "tagline" and "seo.metaDescription" when business name & category are known.
 9. Normalize Indian phone numbers to "+91XXXXXXXXXX" if a 10-digit number is spoken, and copy to whatsappNumber if not separately specified.
 
 Always return ONLY valid JSON matching the exact schema requested.`;
@@ -172,7 +178,7 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as ExtractRequestBody;
-    const { audioBase64, mimeType, transcript, currentDraft } = body;
+    const { audioBase64, mimeType, transcript, currentDraft, preferredLanguage } = body;
 
     if (!audioBase64 && !transcript?.trim()) {
       return NextResponse.json(
@@ -181,9 +187,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const langHintLine =
+      preferredLanguage && preferredLanguage !== "auto"
+        ? `User's selected/preferred language: ${preferredLanguage}. Reply in this language in native script unless the user clearly switched languages.\n`
+        : "";
+
     const parts: Array<Record<string, unknown>> = [
       {
-        text: `Current storefront draft JSON:\n${JSON.stringify(
+        text: `${langHintLine}Current storefront draft JSON:\n${JSON.stringify(
           currentDraft ?? {},
           null,
           2
