@@ -163,6 +163,8 @@ export function VoiceOnboardingClient() {
           const blob = await res.blob();
           const url = URL.createObjectURL(blob);
           const audio = new Audio(url);
+          audio.playbackRate = 1.22;
+          audio.preservesPitch = true;
           audioRef.current = audio;
           audio.onended = () => URL.revokeObjectURL(url);
           audio.onerror = () => URL.revokeObjectURL(url);

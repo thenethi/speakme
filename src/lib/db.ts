@@ -26,8 +26,13 @@ export function getDb(): DatabaseSync {
   }
 
   const db = new DatabaseSync(dbPath);
+  const journalMode =
+    process.env.SPEAKME_SQLITE_JOURNAL_MODE ||
+    (process.env.NODE_ENV === "production" ? "DELETE" : "WAL");
+
   db.exec(`
-    PRAGMA journal_mode = WAL;
+    PRAGMA journal_mode = ${journalMode};
+    PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS stores (

@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     const buffers: ArrayBuffer[] = [];
 
     for (const chunk of chunks) {
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&ttsspeed=1&tl=${encodeURIComponent(
         tl
       )}&q=${encodeURIComponent(chunk)}`;
 
