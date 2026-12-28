@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.agents
+.claude
+.env*
+!.env.example
+data
+scripts
+plan.md
+research.md
+skills-lock.json
+*.log
+.DS_Store

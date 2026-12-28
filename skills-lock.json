@@ -1,0 +1,33 @@
+{
+  "skills": {
+    "agent-platform-access-audit": {
+      "commit": "d2539b36e10eaa0bdf82cd317e7c2474e36b86a1",
+      "computedHash": "8469be668790057fc59c47359d79210e70f96c1000f74c765e59a6961e8a5b59",
+      "skillPath": "skills/cloud/agent-platform-access-audit/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "agent-platform-architecture": {
+      "commit": "d2539b36e10eaa0bdf82cd317e7c2474e36b86a1",
+      "computedHash": "eb7cfbfa0f4a589b65184f6665441ae3379ac80752978cb0171dc22e5bf82fed",
+      "skillPath": "skills/cloud/agent-platform-architecture/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "agent-platform-deploy": {
+      "commit": "d2539b36e10eaa0bdf82cd317e7c2474e36b86a1",
+      "computedHash": "7286502179d1fd58fe95a02707d2be8392d02edd3043abb281079d2ad952256e",
+      "skillPath": "skills/cloud/agent-platform-deploy/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    },
+    "agent-platform-skill-registry": {
+      "commit": "d2539b36e10eaa0bdf82cd317e7c2474e36b86a1",
+      "computedHash": "9ad16fdbd4f7a29a776c83bf6c79fff1b3344c572dc542cc46f1b61d5a989908",
+      "skillPath": "skills/cloud/agent-platform-skill-registry/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
