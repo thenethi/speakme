@@ -4,13 +4,14 @@
 
 SpeakMe is a zero-form, voice-first digital storefront builder designed for Indian MSME micro-businesses (kirana stores, salons, tiffin centers, tailors, and local repair shops). Instead of filling out long English forms, a shop owner taps once, speaks in their mother tongue, picks from 4 clean designs, and publishes a mobile-friendly storefront with a custom WhatsApp Sticker and printable Counter QR poster.
 
-**Live Demo:** https://speakme-868283989997.asia-south1.run.app
+**Live Demo:** https://speakme-729433246453.asia-south1.run.app
 
 ---
 
 ## Key Features
 
-- **Voice-First Onboarding (`/create`):** Tap once and speak in Hindi, Telugu, Tamil, Kannada, Marathi, Bengali, Gujarati, Malayalam, or English. Powered by **Gemini 3.5 Flash Lite** (`POST /api/gemini/extract`) with structured JSON extraction and automatic language detection.
+- **Voice-First Onboarding (`/create`):** Tap once and speak in Hindi, Telugu, Tamil, Kannada, Marathi, Bengali, Gujarati, Malayalam, or English. Powered by **Gemini (`gemini-3.5-flash-lite`)** (`POST /api/gemini/extract`) with structured JSON extraction, strict native-script replies, and a language selector to lock your preferred language.
+- **Native Indian-Language Voice Replies (`/api/tts`):** Speaks responses back clearly in native Telugu, Hindi, Tamil, Kannada, Marathi, Bengali, Gujarati, Malayalam, and English at natural conversational speed.
 - **Auto-Expanded Services & Pricing:** Saying a shop type (like "kirana", "ladies salon", or "tiffin") automatically generates relevant services, descriptions, and starting `₹` prices.
 - **Live Website Translation:** Translate the landing page live into 9 Indian languages via `POST /api/gemini/translate` with server + browser caching.
 - **Live Location Capture:** One-tap browser GPS reverse-geocoded via **Google Maps Geocoding API** (`POST /api/geocode`) with an automatic free OpenStreetMap Nominatim fallback.
@@ -19,7 +20,7 @@ SpeakMe is a zero-form, voice-first digital storefront builder designed for Indi
   2. **Salon Luxe (`salon-luxe`):** Service price menu with Book on WhatsApp CTA.
   3. **Food Warm (`food-warm`):** Menu cards with highlighted kitchen hours and Order Fresh CTA.
   4. **Service Pro (`service-pro`):** Service quote rows with pinned Call Now & Get Directions bottom bar.
-- **Zero-Dependency Local SQLite Database:** Uses Node's built-in `node:sqlite` (`DatabaseSync` in WAL mode) with atomic `BEGIN IMMEDIATE` transactions guaranteeing unique URL slugs (`-2`, `-3`, or hex suffix on collision).
+- **Zero-Dependency Persistent SQLite Database:** Uses Node's built-in `node:sqlite` (`DatabaseSync` in `WAL` mode locally, `DELETE` mode in production for Cloud Storage FUSE compatibility) with atomic `BEGIN IMMEDIATE` transactions guaranteeing unique URL slugs (`-2`, `-3`, or hex suffix on collision).
 - **WhatsApp Sticker & Counter QR Kit (`/s/[slug]/share`):**
   - Client-side HTML5 Canvas generator producing WhatsApp-compliant **`512×512` WebP stickers strictly `< 100 KB`** with one-tap download and Web Share API support.
   - Printable **`800×1000` PNG Counter QR Poster** for shop counters.
@@ -32,11 +33,11 @@ SpeakMe is a zero-form, voice-first digital storefront builder designed for Indi
 
 - **Framework:** Next.js 16 (App Router, Turbopack, Partial Prerendering, `output: "standalone"`)
 - **Language & Styling:** TypeScript, Tailwind CSS v4, Manrope & JetBrains Mono (Google Fonts)
-- **AI & Translation:** Gemini API (`gemini-3.5-flash-lite`)
+- **AI, Voice & Translation:** Gemini API (`gemini-3.5-flash-lite`) + server-side native Indian-language TTS (`/api/tts`)
 - **Location:** Browser Geolocation + Google Maps Geocoding API (Nominatim fallback)
-- **Database:** Built-in `node:sqlite` (zero external DB dependencies)
+- **Database:** Built-in `node:sqlite` persisted on a Google Cloud Storage FUSE volume in production
 - **QR & Sticker Engine:** `qrcode` + HTML5 Canvas to WebP / PNG
-- **Deployment:** Multi-stage Docker container on Google Cloud Run (`asia-south1`)
+- **Deployment:** Multi-stage Docker container on Google Cloud Run (`asia-south1`, Gen2)
 
 ---
 
@@ -54,6 +55,7 @@ src/
 │       ├── gemini/extract/route.ts     # Voice/text to structured storefront JSON
 │       ├── gemini/translate/route.ts   # Live multi-language UI translation
 │       ├── geocode/route.ts            # Reverse geocoding (Google Maps + Nominatim)
+│       ├── tts/route.ts                # Native Indian-language TTS audio endpoint
 │       ├── slugs/check/route.ts        # Unique slug availability checker
 │       └── stores/                     # SQLite CRUD & atomic slug publishing
 ├── components/
@@ -120,14 +122,29 @@ docker build -t speakme .
 docker run -p 8080:8080 --env-file .env.local speakme
 ```
 
-### Deploy to Google Cloud Run (`asia-south1`)
+### Deploy to Google Cloud Run (`asia-south1`) with Persistent SQLite
 ```bash
+# 1. Create a Cloud Storage bucket once (stores speakme.db across redeploys)
+gcloud storage buckets create gs://YOUR_DB_BUCKET --location=asia-south1
+
+# 2. Deploy with Gen2 volume mount pinned to 1 instance
 gcloud run deploy speakme \
   --source . \
-  --region asia-south1 \
+  --project=YOUR_PROJECT_ID \
+  --region=asia-south1 \
   --allow-unauthenticated \
-  --port 8080 \
-  --set-env-vars "GEMINI_API_KEY=YOUR_GEMINI_KEY,GOOGLE_MAPS_API_KEY=YOUR_GMAPS_KEY"
+  --port=8080 \
+  --execution-environment=gen2 \
+  --min-instances=1 \
+  --max-instances=1 \
+  --add-volume="name=sqlite-vol,type=cloud-storage,bucket=YOUR_DB_BUCKET" \
+  --add-volume-mount="volume=sqlite-vol,mount-path=/app/data" \
+  --set-env-vars="GEMINI_API_KEY=YOUR_GEMINI_KEY,GOOGLE_MAPS_API_KEY=YOUR_GMAPS_KEY"
+```
+
+Subsequent redeploys automatically preserve your existing env vars, scaling config, and mounted `/app/data` volume:
+```bash
+gcloud run deploy speakme --source . --project=YOUR_PROJECT_ID --region=asia-south1 --allow-unauthenticated
 ```
 
 ---
